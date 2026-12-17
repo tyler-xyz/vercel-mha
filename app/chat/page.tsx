@@ -14,9 +14,13 @@ const DEPLOYMENT_KEY = process.env.NEXT_PUBLIC_TWILIO_WEBCHAT_DEPLOYMENT_KEY;
 const SESSION_KEY = "TWILIO_WEBCHAT_WIDGET";
 const IDLE_MINUTES = 10; // John, 10/27/2026
 
+// The conversation of a chat still in progress. An expired session does not count: the widget
+// ignores it too, and a stale one must not bring the chat window back after hours.
 function conversationSid(): string | undefined {
   try {
-    return JSON.parse(localStorage.getItem(SESSION_KEY) || "null")?.conversationSid;
+    const session = JSON.parse(localStorage.getItem(SESSION_KEY) || "null");
+    if (!session?.conversationSid || Date.now() >= new Date(session.expiration).getTime()) return undefined;
+    return session.conversationSid;
   } catch {
     return undefined;
   }

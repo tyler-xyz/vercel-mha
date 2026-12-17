@@ -84,7 +84,7 @@ export default function Chat() {
   }, []);
 
   if (!DEPLOYMENT_KEY) {
-    return <p style={{ padding: 24, textAlign: "center" }}>Chat is temporarily unavailable.</p>;
+    return <p style={{ position: "relative", padding: 24, textAlign: "center" }}>Chat is temporarily unavailable.</p>;
   }
   return (
     <>

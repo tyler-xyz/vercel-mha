@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import Script from "next/script";
+import { CHAT_HOURS, isChatOpen } from "@/lib/chat-hours";
 
 /* Chat page. Twilio Flex Webchat 3.x (Flex Conversations).
    12/16/2026: replaces Flex WebChat 2.9.3 + public/chat.js. Twilio retired the legacy
@@ -46,9 +47,36 @@ function startWebchat() {
     },
     context: { friendlyName: "User" + Math.floor(Math.random() * 1000) },
   });
+  // The visitor already pressed our Start chat button, so press the widget's own for them.
+  // ponytail: the hosted widget has no "start" call, so this clicks its button by test id.
+  // If a Twilio update renames it, the visitor just sees the widget's button and presses it.
+  const root = document.getElementById("twilio-webchat-widget-root");
+  if (!root || conversationSid()) return;
+  const press = new MutationObserver(() => {
+    const button = root.querySelector<HTMLButtonElement>('[data-testid="pre-engagement-start-chat-button"]');
+    if (!button) return;
+    press.disconnect();
+    button.click();
+  });
+  press.observe(root, { childList: true, subtree: true });
+  setTimeout(() => press.disconnect(), 10000);
 }
 
+const card = "relative z-10 mx-4 max-w-xl rounded-lg bg-white p-6 text-center shadow-lg sm:p-8";
+
 export default function Chat() {
+  // null until the browser has checked the clock, so the server never guesses.
+  const [open, setOpen] = useState<boolean | null>(null);
+  const [started, setStarted] = useState(false);
+  useEffect(() => {
+    // A chat already in progress stays on screen, even after closing time.
+    if (conversationSid()) setStarted(true);
+    const check = () => setOpen(isChatOpen());
+    check();
+    const tick = setInterval(check, 60 * 1000);
+    return () => clearInterval(tick);
+  }, []);
+
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
     const reset = () => {
@@ -89,10 +117,48 @@ export default function Chat() {
   return (
     <>
       <div id="twilio-webchat-widget-root" />
-      <Script
-        src="https://media.twiliocdn.com/sdk/js/webchat-v3/releases/3.4.0/webchat.min.js"
-        onReady={startWebchat}
-      />
+      {started ? (
+        <>
+          {/* The chat window is fixed to the lower right and fills a phone screen. Keep this
+              note clear of it: hidden on phones, shifted left of the window on wider screens. */}
+          <div className={`${card} hidden md:mr-[380px] md:block`}>
+            <h1 className="text-2xl font-semibold">Your chat is open</h1>
+            <p className="mt-3">
+              Type your message in the chat window and a Youth Peer Advocate will be with you shortly.
+            </p>
+          </div>
+          <Script
+            src="https://media.twiliocdn.com/sdk/js/webchat-v3/releases/3.4.0/webchat.min.js"
+            onReady={startWebchat}
+          />
+        </>
+      ) : open ? (
+        <div className={card}>
+          <h1 className="text-2xl font-semibold">Chat with a Youth Peer Advocate</h1>
+          <button
+            onClick={() => setStarted(true)}
+            className="mt-6 min-h-[56px] w-full rounded-lg bg-[#244C5A] px-10 py-4 text-xl font-semibold text-white transition-colors hover:bg-[#1976d2] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#009DDC] sm:w-auto"
+          >
+            Start chat
+          </button>
+        </div>
+      ) : open === false ? (
+        <div className={card}>
+          <h1 className="text-2xl font-semibold">The chat line is closed right now</h1>
+          <p className="mt-3">Chat is available {CHAT_HOURS.label}.</p>
+          <p className="mt-6">
+            If you or someone you know requires immediate assistance, here are some resources you can reach out to:
+          </p>
+          <p className="mt-3">
+            Call <a className="font-semibold underline" href="tel:988">988</a> for Crisis Services, or{" "}
+            <a className="font-semibold underline" href="tel:911">911</a> for an Emergency Response Team.
+          </p>
+          <p className="mt-3">
+            For Spectrum Cares Crisis Services call{" "}
+            <a className="font-semibold underline" href="tel:+17168824357">(716) 882-HELP (4357)</a>.
+          </p>
+        </div>
+      ) : null}
     </>
   );
 }
